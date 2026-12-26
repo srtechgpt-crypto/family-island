@@ -1,5 +1,5 @@
 // 섬 공유 상태: 누가 무엇을 주웠는지(claims), 바닥에 떨어진 것(drops), 가족 위치(presence)
-import { db, ref, get, set, update, remove, onValue, off, runTransaction, serverTimestamp, onDisconnect, fpath, serverNow, rid } from "./fb.js";
+import { db, ref, get, set, update, remove, onValue, off, runTransaction, serverTimestamp, onDisconnect, fpath, serverNow, rid, isConnected } from "./fb.js";
 import { gatherKey, gatherClaimId } from "../domain/gather.js";
 import { roundOf, zoneOf } from "../domain/rounds.js";
 import { state } from "../state.js";
@@ -47,18 +47,32 @@ export function watchAround(tx, ty) {
 export function watchZone(round, zone, cb) { return onValue(ref(db, fpath(state.fid, "claims", round, zone)), s => cb(s.val() || {}), () => {}); }
 
 // 줍기 확정: 없을 때만 내 이름으로 생성. 성공하면 claim 객체.
-export async function claim(zone, pid, item, qty) {
-  const r = today();
+export async function claim(zone, pid, item, qty, r = today()) {
   const at = ref(db, fpath(state.fid, "claims", r, zone, pid));
-  let mine = null;
-  const res = await runTransaction(at, cur => {
-    if (cur) return;                      // 이미 누가 가져감
-    mine = { by: state.mid, item, qty, at: serverTimestamp() };
-    return mine;
-  }, { applyLocally: false });
-  if (!res.committed) return { ok: false, reason: res.snapshot.exists() && res.snapshot.val().by !== state.mid ? "먼저" : "실패" };
+  const id = `c_${r}_${zone}_${pid}`;
+  let mine = null, res;
+  try {
+    res = await runTransaction(at, cur => {
+      if (cur) return;                      // 이미 누가 가져감
+      mine = { by: state.mid, item, qty, at: serverTimestamp() };
+      return mine;
+    }, { applyLocally: false });
+  } catch (e) {
+    // v14: 보내는 중 끊기면 들어갔는지 알 수 없다. 이때 읽기는 폰의 옛 값을 돌려주므로 믿지 않고, 연결된 뒤 같은 요청을 다시 보내 확인한다
+    if (isConnected() && !/disconnect/i.test(String(e && e.message))) return { ok: false, reason: "실패" };
+    return { ok: false, reason: "확인", look: { id, again: [zone, pid, item, qty, r] } };
+  }
+  // v14: 끊겼다 붙으면 내 요청이 이미 들어간 뒤 "있음"으로 돌아온다 → 내 기록이면 성공(가방 지급은 applied가 한 번만)
   const v = res.snapshot.val();
-  return { ok: true, claim: { id: `c_${r}_${zone}_${pid}`, by: v.by, item: v.item, qty: v.qty, at: v.at } };
+  if (!v || v.by !== state.mid) return { ok: false, reason: v ? "먼저" : "실패" };
+  return { ok: true, claim: { id, by: v.by, item: v.item, qty: v.qty, at: v.at } };
+}
+// v14: 응답을 못 받은 것(look) 다시 확인. 내 것이면 claim, 아니면 null, 아직 모르면 던진다
+export async function lookClaim(l) {
+  if (l.again && l.again[4] === today()) { const r = await claim(...l.again); if (r.look) throw new Error("아직"); return r.ok ? r.claim : null; }
+  const path = l.path || ["claims", l.again[4], l.again[0], l.again[1]];   // 날이 바뀌었으면 새로 맡지 않고 그날 기록만 읽는다
+  const v = (await get(ref(db, fpath(state.fid, ...path)))).val();
+  return v && v.by === state.mid ? { id: l.id, by: v.by, item: v.item, qty: v.qty, at: v.at } : null;
 }
 
 // v4 30분 채집: 화면에서 고른 대상의 회차 키를 그대로 씀(경계를 넘었으면 서버가 거절 → 자동 재시도 안 함).
@@ -72,12 +86,12 @@ export async function claimGather(t, item, qty) {
       [`gatherMine/${state.mid}/${id}`]: serverTimestamp(),
     });
   } catch {
-    let cur = null; try { cur = (await get(ref(db, path))).val(); } catch { /* 무시 */ }
+    let cur = null; try { cur = (await get(ref(db, path))).val(); } catch { return { ok: false, reason: "확인", look: { id, path: ["gather", t.key, t.zone, t.id] } }; }
     if (cur && cur.by !== state.mid) return { ok: false, reason: "먼저" };
     if (!cur && t.key !== gnow()) return { ok: false, reason: "새회차" };
     if (!cur) return { ok: false, reason: "실패" };
   }
-  const v = (await get(ref(db, path))).val();
+  let v; try { v = (await get(ref(db, path))).val(); } catch { return { ok: false, reason: "확인", look: { id, path: ["gather", t.key, t.zone, t.id] } }; }
   if (!v || v.by !== state.mid) return { ok: false, reason: "먼저" };
   return { ok: true, claim: { id, by: v.by, item: v.item, qty: v.qty, at: v.at } };
 }
@@ -105,8 +119,8 @@ export async function dropItems(spots, item) {
 // 재접속: 오늘·어제 회차의 내 claim 중 아직 안 받은 것
 export async function myRecentClaims() {
   const now = serverNow();
-  // 최근 14회차(앱을 며칠 안 켜도 줍던 중 꺼진 물건을 받음)
-  const rounds = Array.from({ length: 14 }, (_, i) => roundOf(now - i * 24 * 3600 * 1000));
+  // 오늘 + 지난 14회차 = 지급을 허용하는 범위와 같게(앱을 며칠 안 켜도 줍던 중 꺼진 물건을 받음)
+  const rounds = Array.from({ length: 15 }, (_, i) => roundOf(now - i * 24 * 3600 * 1000));
   const out = [];
   for (const r of rounds) {
     let all = null;

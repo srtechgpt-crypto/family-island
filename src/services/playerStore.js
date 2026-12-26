@@ -1,7 +1,7 @@
 // 내 데이터(players/{mid}): 구독 + 트랜잭션. 계산은 domain 함수가 맡는다.
 import { db, ref, onValue, runTransaction, fpath, rid, serverNow } from "./fb.js";
 import { migrate } from "../domain/migrate.js";
-import { applyClaim } from "../domain/rewards.js";
+import { applyClaim, applyClaims } from "../domain/rewards.js";
 import { craft } from "../domain/crafting.js";
 import { place, store, rotate } from "../domain/placement.js";
 import { addItems } from "../domain/inventory.js";
@@ -60,6 +60,8 @@ async function tx(fn) {
 // 목장(farmStore)이 쓰는 개인 트랜잭션
 export const farmTx = fn => tx(fn);
 
+// v14 한꺼번에: 돌려주는 값에 paid·had·bad(id 목록). 시각은 트랜잭션이 돌 때마다 다시 읽는다
+export const giveClaims = claims => tx(p => applyClaims(p, claims, state.mid, Math.max(serverNow(), ...claims.map(c => c.at || 0))));
 export const giveClaim = claim => tx(p => applyClaim(p, claim, state.mid, Math.max(serverNow(), claim.at || 0)));
 
 export function craftFurniture(recipeId, recipes) {

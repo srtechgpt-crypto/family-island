@@ -2,7 +2,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, onAuthStateChanged, signInAnonymously, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getDatabase, connectDatabaseEmulator, ref, get, set, update, remove, onValue, off, runTransaction, serverTimestamp, onDisconnect, push, query, orderByChild, equalTo }
+import { getDatabase, connectDatabaseEmulator, ref, get, set, update, remove, onValue, off, runTransaction, serverTimestamp, onDisconnect, push, query, orderByChild, orderByKey, startAt, endAt, equalTo }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { firebaseConfig } from "../config/firebaseConfig.js";
 
@@ -12,7 +12,7 @@ export const db = getDatabase(app);
 // 개발용: 내 PC(localhost)에서 ?emu 로 열면 진짜 섬 대신 시험용 에뮬레이터에 연결
 export const EMU = ["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("emu");
 if (EMU) { connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); connectDatabaseEmulator(db, "127.0.0.1", 9000); }
-export { onAuthStateChanged, signInAnonymously, signOut, getRedirectResult, ref, get, set, update, remove, onValue, off, runTransaction, serverTimestamp, onDisconnect, push, query, orderByChild, equalTo };
+export { onAuthStateChanged, signInAnonymously, signOut, getRedirectResult, ref, get, set, update, remove, onValue, off, runTransaction, serverTimestamp, onDisconnect, push, query, orderByChild, orderByKey, startAt, endAt, equalTo };
 
 export async function signInGoogle() {
   const provider = new GoogleAuthProvider();

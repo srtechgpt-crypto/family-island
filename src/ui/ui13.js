@@ -4,6 +4,7 @@ import { nameOf, familyOf, josa } from "../config/gameConfig.js";
 import { iconHtml } from "../game/sprites.js";
 import { isConnected, onConnection } from "../services/fb.js";
 import * as PS from "../services/playStore.js";
+import { earn } from "../services/starStore.js";
 import * as SP from "../audio/songPlayer.js";
 import { sfx, setBgm, startBgm } from "../audio/bgm.js";
 import { ART } from "../game/winter.js";
@@ -56,7 +57,7 @@ export function installV13(UI) {
     const r = await PS.takeGift(w.day, gift, this.data.items).catch(() => ({ ok: false }));
     $("guestGo").disabled = false;
     if (!r.ok) return this.toast("선물을 아직 못 받았어요. 한 번 더 눌러 주세요");
-    $("pGuest").hidden = true; if (r.changed === false) return this.toast("오늘 선물은 벌써 받았어요");
+    earn("guest"); $("pGuest").hidden = true; if (r.changed === false) return this.toast("오늘 선물은 벌써 받았어요");
     sfx("fanfare"); w.burst(this.game.me.x, this.game.me.y - 1); this.emote("jump"); this.toast(`🎁 ${it.icon} ${it.name} ×${gift.qty}\n가방에 넣었어요!`, 3000);
   };
 
@@ -76,7 +77,7 @@ export function installV13(UI) {
     const w = this.game.winter; if (w && w.on && w.ready() && !w.done()) this.toast(`${w.guest.name}에게 선물을 받으러 가요 🎁`, 2600); };
   p.rushOver = async function () {
     const r = this.rush, s = r.s; r.mode = "end"; sfx("fanfare");
-    const w = this.game.winter; if (w && w.on && w.guest.task === "fish") w.mark(0);
+    const w = this.game.winter; if (w && w.on && w.guest.task === "fish") w.mark(0); earn("rush");
     const bestEver = s.score >= 150 ? "낚시왕이에요!" : s.score >= 80 ? "정말 잘했어요!" : s.score >= 30 ? "좋아요, 감이 왔어요!" : "잘했어요! 한 판 더 해 볼까요?";
     $("rushTitle").textContent = `${s.score}점!`; $("rushSay").innerHTML = `물고기 ${s.count}마리를 잡았어요. ${bestEver}`; $("rushRank").innerHTML = `<p class="note">기록을 적는 중…</p>`; $("rushGo").textContent = "한 판 더!"; $("rushCard").hidden = false; $("rushGo").disabled = true; setTimeout(() => { $("rushGo").disabled = false; }, 700);
     const mine = () => this.rush === r && r.s === s && r.mode === "end";   // 늦게 온 답이 다음 판 결과를 덮지 않게

@@ -17,6 +17,10 @@ import { FAMILY, familyOf, nameOf, FISH_WINDOW } from "../config/gameConfig.js";
 import { isConnected, serverNow } from "../services/fb.js";
 import * as W from "../services/worldStore.js";
 import * as P from "../services/playerStore.js";
+import * as S from "../services/sweepStore.js";
+import { bump } from "../services/starStore.js";
+import { SWEEP, sweepList, tally } from "../domain/sweep.js";
+import { StarLayer } from "./v14stars.js";
 import { pickFish, judge } from "../domain/fishing.js";
 import { canPlace } from "../domain/placement.js";
 import { zoneOf } from "../domain/rounds.js";
@@ -34,6 +38,7 @@ import { layerOf } from "../domain/placement.js";
 import { applyPond } from "../domain/isle.js";
 import * as SP from "../audio/songPlayer.js";
 
+const SWEEP_K = new Set(["drop", "pick", "gather"]), LATE = "인터넷이 느려요. 연결되면 가방에 넣어 줄게요";
 const DIRS = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
 // v9 집 그림: 계단(올라가기 = 위 벽에 난 계단 / 내려가기 = 아래 줄 계단), 2층 창문, 다락방 경사 지붕
@@ -81,6 +86,8 @@ export class Game {
     this.isle = new IsleLayer(this);      // v11: 섬 발전(숲섬·다리·놀이터·전망대)
     this.d12 = new DecoLayer(this);       // v12: 벽지·바닥·러그·벽걸이·소품·조명·마당·꽃
     this.winter = new WinterLayer(this);  // v13: 겨울 광장·오늘의 손님
+    this.star = new StarLayer(this);      // v14: 섬 별로 자라는 장식
+    S.onLate(got => { const l = got.filter(c => c.qty > 0); if (!l.length) return; this.ui.toast(this.gotText(l)); bump("pick", l.filter(c => c.item !== "wool" && !c.item.startsWith("seed")).reduce((a, c) => a + c.qty, 0)); });
     this.sneak = false; this.rushOn = false;
     const h = world.houseOf(state.mid) || world.houses[0];
     this.me = { x: h.door.x + 0.5, y: h.door.y + 1.5, dir: 0, walk: 0 };
@@ -263,9 +270,9 @@ export class Game {
     return eggs.length ? list.concat(eggs) : list;
   }
   nearZones() { const zx = Math.floor(this.me.x / 16), zy = Math.floor(this.me.y / 16), out = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) out.push(`z${zx + dx}_${zy + dy}`); return out; }
-  nearObjects() {
+  nearObjects(r = 2) {
     const out = [], mx = Math.floor(this.me.x), my = Math.floor(this.me.y);
-    for (let y = my - 2; y <= my + 2; y++) for (let x = mx - 2; x <= mx + 2; x++) { const o = this.world.objAt.get(x + "," + y); if (o) out.push(o); }
+    for (let y = my - r; y <= my + r; y++) for (let x = mx - r; x <= mx + r; x++) { const o = this.world.objAt.get(x + "," + y); if (o) out.push(o); }
     return out;
   }
 
@@ -300,51 +307,71 @@ export class Game {
     if (t.k === "fish") { this.fishing = { st: "wait", water: t.water, bx: t.fx + 0.5, by: t.fy + 0.5, until: performance.now() + 2000 + Math.random() * 4500 }; return; }
     this.busy = true;
     try {
-      if (t.k === "tree") await this.shakeTree(t.o);
-      else if (t.k === "rock") await this.gain(t.o.zone, `${t.o.id}_s_${state.mid}`, "stone", 1, "오늘은 이 돌에서 더 안 나와요");
-      else if (t.k === "drop") { if (t.o.honey) await this.gain(t.o.zone, t.o.id, t.o.item, 1); else await this.gainG(t.o, t.o.item, 1); }
-      else if (t.k === "gather") await this.gainG(t.o, t.o.item, 1);
-      else if (t.k === "pick") await this.gain(t.o.zone, t.o.id, "shell", 1);
+      if (t.k === "tree") await this.shakeTrees(t);
+      else if (t.k === "rock") await this.knockRocks(t);
+      else await this.pickAll(t);   // drop·gather·pick: 둘레 것까지 한꺼번에
     } finally { this.busy = false; }
   }
+  // v14: 모든 줍기는 takeMany(자리는 따로, 가방은 한 번)를 지난다
   async gain(zone, pid, item, qty, takenMsg) {
-    this.ui.busy(true);
-    const r = await W.claim(zone, pid, item, qty).catch(() => ({ ok: false, reason: "실패" }));
-    if (!r.ok) { this.ui.busy(false); this.ui.toast(r.reason === "먼저" ? "앗, 가족이 먼저 가져갔어요" : (takenMsg || "지금은 가져갈 수 없어요")); return false; }
-    const g = await P.giveClaim(r.claim).catch(() => ({ ok: false }));
-    this.ui.busy(false);
-    if (!g.ok) { this.ui.toast("저장이 잠시 안 됐어요. 다시 들어오면 받아요"); return false; }
-    if (qty > 0) { sfx("pick"); const it = this.data.items[item]; this.ui.toast(`${it.icon} ${it.name}${qty > 1 ? " ×" + qty : ""} 가방에 넣었어요`); }
+    const r = await this.take([{ kind: "c", zone, id: pid, item, qty }]);
+    if (!r.got.length) { if (r.wait) this.ui.toast(LATE); else this.ui.toast(r.first ? "앗, 가족이 먼저 가져갔어요" : (takenMsg || "지금은 가져갈 수 없어요")); return false; }
+    if (qty > 0) { sfx("pick"); this.ui.toast(this.gotText(r.got)); }
     return true;
   }
-  // v4 30분 채집: 고른 순간의 회차 키 그대로(경계를 넘었으면 "새로 났어요" 안내만, 자동 재시도 없음)
-  async gainG(o, item, qty) {
-    if (o.key !== W.gnow()) { this.ui.toast("🌱 새로 났어요! 다시 둘러봐요"); return false; }
-    this.ui.busy(true);
-    const r = await W.claimGather(o, item, qty).catch(() => ({ ok: false, reason: "실패" }));
-    if (!r.ok) { this.ui.busy(false); this.ui.toast(r.reason === "먼저" ? "앗, 가족이 먼저 가져갔어요" : r.reason === "새회차" ? "🌱 새로 났어요! 다시 둘러봐요" : "지금은 가져갈 수 없어요"); return false; }
-    const g = await P.giveClaim(r.claim).catch(() => ({ ok: false }));
-    this.ui.busy(false);
-    if (!g.ok) { this.ui.toast("저장이 잠시 안 됐어요. 다시 들어오면 받아요"); return false; }
-    W.dropMine(r.claim.id);
-    if (qty > 0) { sfx("pick"); const it = this.data.items[item]; this.ui.toast(`${it.icon} ${it.name} 가방에 넣었어요`); }
-    return true;
+  async take(list) { this.ui.busy(true); try { return await S.takeMany(list); } finally { this.ui.busy(false); } }
+  gotText(got) {
+    const t = tally(got), names = t.slice(0, 4).map(([id, n]) => { const it = this.data.items[id]; return `${it.icon} ${it.name}${n > 1 ? " ×" + n : ""}`; }).join(" · ");
+    return names + (t.length > 4 ? ` 외 ${t.length - 4}가지` : "") + "\n가방에 넣었어요";
   }
-  async shakeTree(o) {
-    o.shake = 14; sfx("shake");
-    // 나뭇가지: 사람마다 나무마다 하루 1번
-    const gotBranch = await this.gain(o.zone, `${o.id}_b_${state.mid}`, "branch", 1, "");
-    // 과일(v4): 30분마다 열매가 열린 나무 3그루, 흔들면 바닥에 1개 → 가족 누구나 줍기
-    this.supply();
-    const fruit = this.fruitOf(o), key = this.supplyKey;
-    let r = { ok: false };
-    if (this.fruitSet.has(o.id) && !W.isGTaken(o.zone, o.id)) r = await W.claimGather({ key, zone: o.zone, id: o.id }, fruit, 0).catch(() => ({ ok: false }));
-    // 벌집(하루 주기): 오늘 벌집 나무면 하루 단위 '흔들었음' 표시(가족 공유) → 벌집이 떨어짐
-    let honey = { ok: false };
-    if (this.bugs.isHoneyTree(o.id, W.today()) && !W.isTaken(o.zone, o.id)) honey = await W.claim(o.zone, o.id, "honeycomb", 0).catch(() => ({ ok: false }));
-    if (r.ok) { W.dropMine(r.claim.id); this.ui.toast(`${this.data.items[fruit].icon} 열매가 떨어졌어요!`); }
-    else if (honey.ok) this.ui.toast("🍯 벌집이 떨어졌어요!");
-    else if (!gotBranch) this.ui.toast("지금은 이 나무에서 더 안 떨어져요");
+  // 둘레의 바닥 물건(떨어진 열매·벌집·조개·채집물). 고른 순간의 30분 회차 키 그대로
+  groundItems() {
+    const drop = this.fruitDrops().map(o => ({ ...o, kind: o.honey ? "c" : "g", qty: 1 }));
+    const shell = this.nearObjects(4).filter(o => o.k === "shell" && !W.isTaken(o.zone, o.id) && !this.world.inHouse(o.x, o.y)).map(o => ({ kind: "c", zone: o.zone, id: o.id, x: o.x, y: o.y, item: "shell", qty: 1 }));
+    const key = this.supplyKey, m = this.me;
+    const sup = this.supply().filter(o => Math.abs(o.x - m.x) < 5 && Math.abs(o.y - m.y) < 5 && !W.isGTaken(o.zone, o.id) && !this.world.inHouse(o.x, o.y)).map(o => ({ kind: "g", key, zone: o.zone, id: o.id, x: o.x, y: o.y, item: o.item, qty: 1 }));
+    return [...drop, ...shell, ...sup];
+  }
+  treeHas(o) { return !W.isTaken(o.zone, `${o.id}_b_${state.mid}`) || (this.fruitSet.has(o.id) && !W.isGTaken(o.zone, o.id)) || (this.bugs.isHoneyTree(o.id, W.today()) && !W.isTaken(o.zone, o.id)); }
+  // 버튼 한 번에 함께 할 것들(맨 앞이 버튼이 가리킨 것)
+  sweepOf(t) {
+    const walk = (x, y) => this.world.walkable(x, y);
+    if (SWEEP_K.has(t.k)) {
+      const all = this.groundItems(), first = all.find(o => o.id === t.o.id && o.zone === t.o.zone);
+      return first ? sweepList(first, all, this.me, walk, SWEEP.ground) : [];
+    }
+    const tree = t.k === "tree", more = this.nearObjects(4).filter(o => tree ? o.k === "tree" && this.treeHas(o) : (o.k === "rock" || o.k === "stone") && !W.isTaken(o.zone, `${o.id}_s_${state.mid}`));
+    return sweepList(t.o, more, this.me, walk, SWEEP.solid);
+  }
+  async pickAll(t) {
+    const list = this.sweepOf(t); if (!list.length) return;
+    if (list.some(o => o.key && o.key !== W.gnow())) { this.ui.toast("🌱 새로 났어요! 다시 둘러봐요"); return; }
+    this.gotMany(list, await this.take(list));
+  }
+  gotMany(list, r, none) {
+    if (r.got.length) { sfx("pick"); this.star.fly(list.filter(o => r.got.some(c => c.id.endsWith(`_${o.zone}_${o.id}`)))); bump("pick", r.got.reduce((a, c) => a + c.qty, 0)); this.ui.toast(this.gotText(r.got)); return; }
+    this.ui.toast(r.wait ? LATE : r.first ? "앗, 가족이 먼저 가져갔어요" : r.fresh ? "🌱 새로 났어요! 다시 둘러봐요" : none || "지금은 가져갈 수 없어요");
+  }
+  async knockRocks(t) {
+    const list = this.sweepOf(t).map(o => ({ kind: "c", zone: o.zone, id: `${o.id}_s_${state.mid}`, x: o.x, y: o.y, item: "stone", qty: 1 }));
+    this.gotMany(list, await this.take(list), "오늘은 이 돌에서 더 안 나와요");
+  }
+  async shakeTrees(t) {
+    const list = this.sweepOf(t); for (const o of list) o.shake = 14; sfx("shake");
+    this.supply(); const key = this.supplyKey;
+    // 나뭇가지: 사람마다 나무마다 하루 1번 → 가방으로
+    const br = list.filter(o => !W.isTaken(o.zone, `${o.id}_b_${state.mid}`)).map(o => ({ kind: "c", zone: o.zone, id: `${o.id}_b_${state.mid}`, x: o.x, y: o.y, item: "branch", qty: 1 }));
+    const r = br.length ? await this.take(br) : { got: [], first: 0, wait: 0 };
+    // 열매(30분)·벌집(하루): 흔들었다는 표시만 남기고 바닥에 떨어짐 → 가족 누구나 줍기. 가방 지급이 아니므로 따로 처리
+    const fruits = list.filter(o => this.fruitSet.has(o.id) && !W.isGTaken(o.zone, o.id)), bees = list.filter(o => this.bugs.isHoneyTree(o.id, W.today()) && !W.isTaken(o.zone, o.id));
+    const fr = await Promise.all(fruits.map(o => W.claimGather({ key, zone: o.zone, id: o.id }, this.fruitOf(o), 0).catch(() => ({ ok: false }))));
+    const hr = await Promise.all(bees.map(o => W.claim(o.zone, o.id, "honeycomb", 0).catch(() => ({ ok: false }))));
+    for (const x of fr) if (x.ok) W.dropMine(x.claim.id);
+    const say = [];
+    if (r.got.length) { sfx("pick"); this.star.fly(br); bump("pick", r.got.length); say.push(this.gotText(r.got).replace("\n", " ")); } else if (r.wait) say.push(LATE);
+    if (fr.some(x => x.ok)) { const id = this.fruitOf(fruits[fr.findIndex(x => x.ok)]); say.push(`${this.data.items[id].icon} 열매가 떨어졌어요!`); }
+    if (hr.some(x => x.ok)) say.push("🍯 벌집이 떨어졌어요!");
+    this.ui.toast(say.length ? say.join("\n") : "지금은 이 나무에서 더 안 떨어져요");
   }
   fruitOf(o) { return (parseInt(o.id.slice(1), 10) || 0) % 3 === 0 ? "orange" : "apple"; }
   // 이번 30분 회차에 흔들린 나무 둘레의 열매(주운 것 빼고). ID는 나무ID_f0, 기록은 나무의 구역에.
@@ -371,7 +398,7 @@ export class Game {
     P.addFish(fish, Date.now()).then(r => {
       this.ui.busy(false);
       if (!r.ok) { this.ui.toast("저장이 안 됐어요. 연결을 확인해 주세요"); return; }
-      sfx("bank"); this.ui.fishCaught(fish, r.first);
+      sfx("bank"); this.ui.fishCaught(fish, r.first); bump("fish");
     }).catch(() => { this.ui.busy(false); this.ui.toast("저장이 안 됐어요"); });
   }
 
@@ -478,7 +505,7 @@ export class Game {
     }
     // 연결이 끊겼다 다시 붙으면 배에서 내려 나루터에서 다시 시작(물 위 좌표가 남지 않게)
     const conn = isConnected(); if (conn && this.wasConn === false) { this.lakeL.reset(); this.sendPosNow().catch(() => {}); } this.wasConn = conn;
-    this.isle.tick(); this.winter.tick(dt);
+    this.isle.tick(); this.winter.tick(dt); this.star.tick(dt);
     W.sendPos(this.me.x, this.me.y, this.me.dir, false, this.camp.heartbeatMs(), this.posMode())?.catch(() => {});
     this.houseL.update(); this.camp.tick(); this.events.tick(); this.bugs.tick(dt);
     this.ranch.tick(dt, [{ mid: state.mid, x: this.me.x, y: this.me.y, dir: this.me.dir, boat: this.lakeL.boating },
@@ -500,7 +527,10 @@ export class Game {
     if (this.mode === "island") this.isle.drawOverlay(this.g);
     this.drawJoy();
     const t = this.fishing ? { label: this.fishing.st === "bite" ? "지금!" : "기다려요" } : this.target();
-    this.ui.setAction(t ? t.label : null);
+    // v14: 함께 주울 개수를 버튼에(0.2초마다 다시 셈)
+    let label = t ? t.label : null;
+    if (t && t.o && !this.busy && (SWEEP_K.has(t.k) || t.k === "tree" || t.k === "rock")) { const id = t.k + t.o.id; if (!this._sw || this._sw.id !== id || now - this._sw.at > 200) this._sw = { id, at: now, n: this.sweepOf(t).length }; if (this._sw.n > 1) label += ` ×${this._sw.n}`; }
+    this.ui.setAction(label);
     // 행동 버튼이 이미 '요리하기'(조리대 앞)면 따로 띄우지 않음
     this.ui.setCook(this.camp.roast || this.fishing || this.deco || (t && t.k === "stove") ? null : this.cookSpot());
     requestAnimationFrame(t2 => this.loop(t2));
@@ -591,6 +621,7 @@ export class Game {
     this.events.addToList(list, g, TS, camX, camY, x0, y0, x1, y1, now / 1000);
     this.d12.addToList(list, g, TS, camX, camY, x0, y0, x1, y1, now / 1000);
     this.winter.addToList(list, g, TS, camX, camY, now / 1000);
+    this.star.addToList(list, g, TS, camX, camY, now / 1000);
     const snow = winterOn();
     for (let y = Math.max(0, y0); y < y1 + 1; y++) for (let x = Math.max(0, x0); x < x1; x++) {
       const o = this.world.objAt.get(x + "," + y); if (!o) continue;
@@ -639,9 +670,11 @@ export class Game {
     if (dark) { g.fillStyle = `rgba(20,30,70,${dark})`; g.fillRect(0, 0, this.W, this.H); }
     // v4: 캠프에 가족 2명 이상 + 나도 그 안이면 시간과 상관없이 저녁 하늘
     this.winter.drawGlow(g, TS, camX, camY, dark, now / 1000);
+    this.star.drawGlow(g, TS, camX, camY, dark, now / 1000);
     this.d12.drawIslandLights(g, TS, camX, camY);
     this.lakeL.drawEvening(g, this.W, this.H, this.camp.eveningOn(), dt, now / 1000);
     if (!this.deco) this.winter.drawSky(g, this.W, this.H, camX, camY, dt);
+    this.star.drawTop(g, TS, camX, camY);
   }
 
   drawHouse() {

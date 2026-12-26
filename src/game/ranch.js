@@ -7,6 +7,7 @@ import * as FS from "../services/farmStore.js";
 import { sendEmote } from "../services/emoteStore.js";
 import { growth, waterSlot, seedOfDay, eggSupply, fedToday, feedZone, seedboxZone, shearZone, shearId } from "../domain/farm.js";
 import { drawCoop, drawHen, drawNest, drawEgg, drawTrough, drawSeedbox, drawPetHouse, drawSoil, drawCrop, drawDrops, drawPet, drawHearts, drawPen, drawSheep } from "./ranchArt.js";
+import { earn } from "../services/starStore.js";
 
 const DIRV = [[0, 1], [-1, 0], [1, 0], [0, -1]];
 
@@ -108,6 +109,7 @@ export class RanchLayer {
       g.busy = true; ui.busy(true);
       try {
         const r = await FS.water(t.plot.id, serverNow());
+        if (r.ok) earn("farm");
         if (r.ok) ui.toast(r.slot === "w1" ? "💧 물을 줬어요! 수확이 1개 늘어요\n다른 가족이 한 번 더 주면 또 1개!" : "💧💧 가족이 함께 물을 줬어요! 수확 +2", 2400);
         else ui.toast(r.reason);
       } finally { ui.busy(false); g.busy = false; }
@@ -118,6 +120,7 @@ export class RanchLayer {
       try {
         const r = await FS.harvest(t.plot.id);
         if (!r.ok) { ui.toast(r.reason); return; }
+        earn("farm");
         const it = g.data.items[r.rec.item];
         if (r.rec.owner !== state.mid) ui.toast(`${it.icon} ${it.name} ×${r.rec.qty}를 거뒀어요\n${josa(nameOf(r.rec.owner), "이", "가")} 심은 거라 ${nameOf(r.rec.owner)} 가방으로 보냈어요 💌`, 2800);
       } finally { ui.busy(false); g.busy = false; }
@@ -133,7 +136,7 @@ export class RanchLayer {
     const ui = this.game.ui;
     ui.busy(true);
     try {
-      const r = await FS.plant(plot.id, crop);
+      const r = await FS.plant(plot.id, crop); if (r.ok) earn("farm");
       if (r.ok) { const it = this.game.data.items[this.cfg.crops[crop].item]; ui.toast(`🌱 ${it.name}를 심었어요! ${this.cfg.crops[crop].ms / 60000}분 뒤에 다 자라요\n물을 주면 더 많이 거둬요`, 2600); }
       else ui.toast(r.reason || "심지 못했어요");
     } finally { ui.busy(false); }
