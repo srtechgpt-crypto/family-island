@@ -154,8 +154,9 @@ input[type=text],select{font:inherit;font-size:16px;padding:8px 10px;border:2px 
 /* v13 메뉴·손님·낚시 대회 */
 #today{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);font-size:16px;color:var(--ink);min-height:34px;cursor:pointer;white-space:nowrap}#today.ok{background:var(--sun)}
 #bMenu.dot::after{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#e8466b;margin-left:6px}
+#pGames{width:min(94vw,640px)}#pGames h2{margin:0 0 6px}#gameGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.gameCard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;background:#e3f1fa;border:3px solid var(--leaf);border-radius:14px;color:var(--ink);font:inherit;cursor:pointer}.gameCard:active{transform:translateY(2px)}.gameCard img{width:88px;height:88px;object-fit:contain;image-rendering:pixelated}.gameCard b{font-family:var(--f-display);font-weight:400;font-size:20px}.gameCard span{font-size:15px;line-height:1.35;min-height:2.7em;text-align:center}
 #pStars{width:min(94vw,640px)}#pStars h2{margin:0}.starCols{display:grid;grid-template-columns:1fr 1.15fr;gap:14px}#pStars p{margin:4px 0;font-size:16px}#starSum{font-size:20px!important}.starBar{height:16px;border-radius:9px;background:#dfe9ef;overflow:hidden;margin:6px 0}.starBar i{display:block;height:100%;background:var(--sun);transition:width .4s}#starSteps{display:flex;flex-wrap:wrap;gap:4px}#starSteps span{font-size:14px;padding:2px 8px;border-radius:9px;background:#e8eef2;color:#66777f}#starSteps .on{background:var(--sun);color:var(--ink)}#starList div{display:flex;gap:8px;align-items:center;font-size:16px;padding:4px 6px;border-bottom:1px dashed rgba(0,0,0,.15)}#starList i{flex:1;font-style:normal}#starList .ok i{opacity:.55}#pStep{text-align:center;width:min(90vw,420px)}#stepArt img{height:96px;image-rendering:pixelated;margin:0 6px}#stepSay{font-size:18px}
-@media(max-height:400px){#pStars{max-height:96%;padding:4px 12px}#pStars h2{font-size:19px}#pStars p{margin:1px 0}#starList div{padding:1px 6px;font-size:15px}#pStars .row{margin-top:4px}}
+@media(max-height:400px){#pGames{padding:4px 12px}#pGames h2{font-size:20px;margin:0}#pGames .row{margin-top:4px}.gameCard{padding:4px}.gameCard img{width:66px;height:66px}#pStars{max-height:96%;padding:4px 12px}#pStars h2{font-size:19px}#pStars p{margin:1px 0}#starList div{padding:1px 6px;font-size:15px}#pStars .row{margin-top:4px}}
 @media(max-width:560px){.starCols{grid-template-columns:1fr}}
 #pMenu{width:min(92vw,560px)}#menuGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}#menuGrid .btn{min-height:52px;font-size:18px}
 #zoomRow{display:flex;align-items:center;gap:8px;margin-top:8px}#zoomRow .btn{flex:1;min-height:52px;font-size:18px}#zoomRow .btn:disabled{opacity:.45}#zoomN{min-width:74px;text-align:center;font-size:15px;line-height:1.25}
@@ -245,7 +246,7 @@ input[type=text],select{font:inherit;font-size:16px;padding:8px 10px;border:2px 
 <div id="menuGrid">
   <button class="btn" id="bBday" type="button" hidden>🎂 생일</button>
   <button class="btn" id="bStars" type="button" hidden>⭐ 섬 별</button>
-  <button class="btn" id="bRush" type="button">🎣 낚시 대회</button>
+  <button class="btn" id="bRush" type="button">🎮 놀이</button>
   <button class="btn ghost" id="bContest" type="button">🏆 꾸미기 대회</button>
   <button class="btn ghost" id="bDex" type="button">📖 도감</button>
   <button class="btn ghost" id="bCloset" type="button">👕 옷장</button>
@@ -256,9 +257,10 @@ input[type=text],select{font:inherit;font-size:16px;padding:8px 10px;border:2px 
 <div class="panel" id="pGuest" hidden><div class="guest"><img id="guestImg" alt=""><div><h2 id="guestName"></h2><p id="guestSay"></p></div></div><div class="row"><button class="btn ghost" id="guestX" type="button">다음에</button><button class="btn" id="guestGo" type="button"></button></div></div>
 <div class="panel" id="pStars" hidden><h2>⭐ 섬 별</h2><div class="starCols"><div><p id="starSum"></p><p id="starNext"></p><div class="starBar"><i id="starBar"></i></div><div id="starSteps"></div></div><div><p class="starHead">오늘 받을 수 있는 별</p><div id="starList"></div></div></div><div class="row"><button class="btn ghost" type="button" data-close>닫기</button><button class="btn" id="starGo" type="button"></button></div></div>
 <div class="panel" id="pStep" hidden><h2 id="stepName"></h2><div id="stepArt"></div><p id="stepSay"></p><div class="row"><button class="btn" id="stepGo" type="button">와! 보러 가자</button></div></div>
+<div class="panel" id="pGames" hidden><h2>🎮 짧은 놀이</h2><div id="gameGrid"></div><div class="row"><button class="btn ghost" type="button" data-close>닫기</button></div></div>
 <div id="rush" hidden><canvas id="rushCv"></canvas>
   <div class="rushTop"><span class="chip" id="rushTime"></span><span class="chip" id="rushScore"></span><button class="btn ghost" id="rushQuit" type="button">그만하기</button></div>
-  <div id="rushCard" hidden><h2 id="rushTitle"></h2><div class="rushCols"><p id="rushSay"></p><div id="rushRank"></div></div><div class="row"><button class="btn ghost" id="rushEnd" type="button">섬으로 가기</button><button class="btn" id="rushGo" type="button">시작!</button></div></div>
+  <div id="rushCard" hidden><h2 id="rushTitle"></h2><div class="rushCols"><p id="rushSay"></p><div id="rushRank"></div></div><div class="row"><button class="btn ghost" id="rushEnd" type="button">섬으로 가기</button><button class="btn ghost" id="rushOther" type="button">다른 놀이</button><button class="btn" id="rushGo" type="button">시작!</button></div></div>
 </div>
 <div class="panel" id="pBag" hidden><h2>가방</h2><p class="sub">모은 재료·물고기·만든 가구</p><div class="grid" id="bagGrid"></div><div class="row"><button class="btn ghost" type="button" data-close>닫기</button></div></div>
 <div class="panel" id="pDex" hidden><h2>도감</h2><div class="tabs" id="dexTabs"><button type="button" data-t="fish" aria-pressed="true">🐟 물고기</button><button type="button" data-t="bug" aria-pressed="false">🦋 곤충</button><button type="button" data-t="food" aria-pressed="false">🍳 요리</button></div><p class="sub" id="dexSub"></p><div class="grid" id="dexGrid"></div><div class="row"><button class="btn ghost" type="button" data-close>닫기</button></div></div>

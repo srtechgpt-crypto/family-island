@@ -1,5 +1,5 @@
 // 오프라인 캐시: 앱 파일·그림·라이브러리. 게임 기록은 Firebase(인터넷)에서.
-const VERSION = "fi-6add657ef8";
+const VERSION = "fi-fb74b7b8f5";
 const CORE = [
   "./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
   "src/main.js", "src/state.js", "src/config/gameConfig.js", "src/config/firebaseConfig.js",
@@ -10,7 +10,7 @@ const CORE = [
   "data/items.json", "data/fish.json", "data/furniture.json", "data/recipes.json", "data/rooms.json", "data/island.json", "data/appearance.json", "data/forage.json",
   "data/lake.json", "data/gathering.json", "data/gathering.fields.json", "src/game/v4lake.js", "src/domain/gather.js", "src/domain/boating.js",
   "src/domain/guest.js", "src/domain/zoom.js", "src/domain/fishrush.js", "src/services/playStore.js", "src/game/winter.js", "src/game/pixelPerson.js", "src/audio/bgm.js", "src/ui/ui13.js", "data/winter.json",
-  "src/domain/stars.js", "src/domain/sweep.js", "src/services/starStore.js", "src/services/sweepStore.js", "src/game/v14stars.js", "src/ui/ui14.js",
+  "src/domain/stars.js", "src/domain/sweep.js", "src/services/starStore.js", "src/services/sweepStore.js", "src/game/v14stars.js", "src/ui/ui14.js", "src/domain/skate.js", "src/domain/stack.js", "src/game/v15games.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js",
