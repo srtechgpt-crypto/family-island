@@ -1,4 +1,5 @@
 // 게임 화면: 섬·집 그리기, 걷기, 행동(흔들기·줍기·낚시·문), 꾸미기
+import { tsFor, shapeOf, zoomInfo } from "../domain/zoom.js";
 import { T, WATER } from "./world.js";
 import { SPR, DROP_SPR, FORAGE_SPR, TWIG_SPR, OBJ_ART, renderGround } from "./sprites.js";
 import { furnArt } from "./furnArt.js";
@@ -92,7 +93,7 @@ export class Game {
     this.fixed = { forage: data.forage, insects: data.insects, fields: data.gatheringFields.fields, docks: world.map.docks };
     this.supplyKey = null; this.supplyList = []; this.fruitSet = new Set();
     this.MM = { x: 12, y: 58, w: 150, h: 112 };   // 미니맵 자리(화면 왼쪽 위, 시계 아래)
-    this.resize(); addEventListener("resize", () => this.resize());
+    this.zooms = {}; this.resize(); addEventListener("resize", () => this.resize());
     this.bindInput();
     W.enterPlace("island"); EM.enterEmotePlace("island");
     W.watchAround(Math.floor(this.me.x), Math.floor(this.me.y));
@@ -106,10 +107,22 @@ export class Game {
     this.W = innerWidth; this.H = innerHeight;
     this.cv.width = this.W * dpr; this.cv.height = this.H * dpr;
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.islandTS = Math.max(36, Math.round(Math.min(this.H / 12, this.W / 14) * 1.35));
+    this.islandTS = tsFor(this.W, this.H, this.savedZoom());
     this.fitTS();
   }
-  // 섬은 약 24×12칸이 보이게, 집 안은 방이 화면에 꽉 차게
+  // 화면 배율: 이 폰에만 저장(접은 화면·펼친 화면 따로). 저장이 막힌 폰은 켜 둔 동안만
+  savedZoom() {
+    const k = shapeOf(this.W, this.H);
+    if (!(k in this.zooms)) { let v = null; try { v = localStorage.getItem("familyIsland.zoom." + k); } catch { /* 무시 */ } this.zooms[k] = v === null ? null : Number(v); }
+    return this.zooms[k];
+  }
+  zoomInfo() { return zoomInfo(this.W, this.H, this.savedZoom()); }
+  setZoom(z) {
+    const k = shapeOf(this.W, this.H); this.zooms[k] = z;
+    try { localStorage.setItem("familyIsland.zoom." + k, String(z)); } catch { /* 무시 */ }
+    this.islandTS = tsFor(this.W, this.H, z); this.fitTS();
+  }
+  // 섬은 고른 배율(domain/zoom.js), 집 안은 방이 화면에 꽉 차게
   fitTS() {
     if (this.mode === "house" && this.data.rooms[this.room]) {
       const r = this.data.rooms[this.room];

@@ -155,6 +155,7 @@ input[type=text],select{font:inherit;font-size:16px;padding:8px 10px;border:2px 
 #today{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);font-size:16px;color:var(--ink);min-height:34px;cursor:pointer;white-space:nowrap}#today.ok{background:var(--sun)}
 #bMenu.dot::after{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#e8466b;margin-left:6px}
 #pMenu{width:min(92vw,560px)}#menuGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}#menuGrid .btn{min-height:52px;font-size:18px}
+#zoomRow{display:flex;align-items:center;gap:8px;margin-top:8px}#zoomRow .btn{flex:1;min-height:52px;font-size:18px}#zoomRow .btn:disabled{opacity:.45}#zoomN{min-width:74px;text-align:center;font-size:15px;line-height:1.25}
 #pGuest{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(94vw,600px)}.guest{display:flex;gap:14px;align-items:center}.guest img{width:84px;image-rendering:pixelated;flex:none}.guest p{margin:0;font-size:17px;line-height:1.45}
 #rush{position:fixed;inset:0;z-index:25;background:#0f4f86;touch-action:none}#rushCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .rushTop{position:absolute;left:calc(12px + env(safe-area-inset-left,0px));right:calc(12px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));display:flex;gap:8px;align-items:center;pointer-events:none}.rushTop .chip{font-size:19px;font-variant-numeric:tabular-nums}.rushTop .btn{margin-left:auto;pointer-events:auto}#rushTime.hot{background:#ffd35c}
@@ -236,7 +237,9 @@ input[type=text],select{font:inherit;font-size:16px;padding:8px 10px;border:2px 
 
 <div id="toast" hidden></div>
 
-<div class="panel" id="pMenu" hidden><h2>메뉴</h2><div id="menuGrid">
+<div class="panel" id="pMenu" hidden><h2>메뉴</h2>
+<div id="zoomRow"><button class="btn" id="bWide" type="button">－ 넓게 보기</button><span id="zoomN" aria-live="polite"></span><button class="btn" id="bNear" type="button">＋ 크게 보기</button></div>
+<div id="menuGrid">
   <button class="btn" id="bBday" type="button" hidden>🎂 생일</button>
   <button class="btn" id="bRush" type="button">🎣 낚시 대회</button>
   <button class="btn ghost" id="bContest" type="button">🏆 꾸미기 대회</button>

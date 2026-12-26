@@ -14,7 +14,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 export function installV13(UI) {
   const p = UI.prototype;
   p.bindV13 = function () {
-    $("bMenu").onclick = () => { const o = $("pMenu").hidden; this.closeAll(); $("pMenu").hidden = !o; this.muteLabel(); };
+    $("bMenu").onclick = () => { const o = $("pMenu").hidden; this.closeAll(); $("pMenu").hidden = !o; this.muteLabel(); this.zoomLabel(); };
+    const zoom = k => () => { const g = this.game; if (!g || g.mode !== "island") return this.zoomLabel(); const z = g.zoomInfo()[k]; if (z !== null) g.setZoom(z); this.zoomLabel(); };
+    $("bWide").onclick = zoom("wider"); $("bNear").onclick = zoom("closer");
     $("menuGrid").addEventListener("click", e => { if (e.target.closest("button") && e.target.closest("button").id !== "bMute") $("pMenu").hidden = true; }, true);
     $("bMute").onclick = () => { SP.unlock(); SP.setMuted(!SP.isMuted()); this.muteLabel(); };
     $("bRush").onclick = () => this.openRush();
@@ -26,10 +28,15 @@ export function installV13(UI) {
     addEventListener("keydown", e => { if (this.rush && this.rush.s && e.key === " ") this.rush.s.hold = true; }); addEventListener("keyup", e => { if (this.rush && this.rush.s && e.key === " ") this.rush.s.hold = false; });
     document.addEventListener("visibilitychange", () => { if (document.hidden && this.rush && this.rush.s) { this.rush.s.hold = false; } if (this.rush) this.rush.last = 0; });
     addEventListener("pointerdown", () => SP.unlock(), { capture: true });
-    setInterval(() => this.todayChip(), 500); startBgm();
+    setInterval(() => { this.todayChip(); if (!$("pMenu").hidden) this.zoomLabel(); }, 500); startBgm();
     onConnection(ok => { if (ok && state.fid && state.mid) PS.flushScore(); });   // 끊겨서 못 보낸 대회 점수
   };
   p.muteLabel = function () { $("bMute").textContent = SP.isMuted() ? "🔇 소리 켜기" : "🔈 소리 끄기"; };
+  // 집 안은 방 전체가 보이게 맞추므로 섬에서만 바꾼다
+  p.zoomLabel = function () {
+    const g = this.game, on = !!g && g.mode === "island", f = on ? g.zoomInfo() : null, t = on ? `화면 ${f.n}/${f.of}` : "섬에서 바꿔요";
+    $("bWide").disabled = !on || f.wider === null; $("bNear").disabled = !on || f.closer === null; if ($("zoomN").textContent !== t) $("zoomN").textContent = t;
+  };
   p.todayChip = function () { if (!this._flushed && this.game && state.mid && isConnected()) { this._flushed = true; PS.flushScore(); } const w = this.game && this.game.winter, t = w && w.on && this.game.mode === "island" && !this.game.deco && !this.game.houseL.move ? w.chip() : null, el = $("today"); el.hidden = !t; if (t && el.textContent !== t) el.textContent = t; $("bMenu").classList.toggle("dot", !$("bBday").hidden); el.classList.toggle("ok", !!(w && w.on && w.ready() && !w.done())); };
 
   // ---- 손님 ----
