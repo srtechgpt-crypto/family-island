@@ -4,7 +4,7 @@ import { iconHtml } from "../game/sprites.js";
 import * as P from "../services/playerStore.js";
 import * as RQ from "../services/requestStore.js";
 import { isConnected } from "../services/fb.js";
-import { drawCharacter } from "../game/character.js";
+import { drawPixelPerson as drawCharacter } from "../game/pixelPerson.js";
 import { outfitId, sewCost, sewHint, parseOutfit } from "../domain/outfits.js";
 import { askable, freeSlot } from "../domain/requests.js";
 import { nameOf } from "../config/gameConfig.js";

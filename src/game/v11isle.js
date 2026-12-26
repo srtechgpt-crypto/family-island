@@ -5,6 +5,7 @@ import { applyPond, inOuter } from "../domain/isle.js";
 import * as IS from "../services/isleStore.js";
 import * as W from "../services/worldStore.js";
 import { renderGround, SPR } from "./sprites.js";
+import { winterOn, drawWinterTree } from "./winter.js";
 import { renderMapBase } from "./minimap.js";
 import { familyOf, nameOf } from "../config/gameConfig.js";
 
@@ -109,7 +110,7 @@ export class IsleLayer {
       this.drawBoardBar(g, c.board.x * TS - camX, c.board.y * TS - camY, TS);
     } });
     // 다리 전 숲섬 나무
-    if (!this.bridgeOn) for (const [x, y] of WILD) if (vis(x, y)) list.push({ y: y + 0.95, f: () => g.drawImage(SPR.tree, x * TS - camX, y * TS - camY - TS * 0.5, TS, TS * 1.5) });
+    if (!this.bridgeOn) for (const [x, y] of WILD) if (vis(x, y)) list.push({ y: y + 0.95, f: () => winterOn() ? drawWinterTree(g, { x, y }, x * TS - camX, y * TS - camY, TS, 0) : g.drawImage(SPR.tree, x * TS - camX, y * TS - camY - TS * 0.5, TS, TS * 1.5) });
     // 다리(바닥 타일 위에 판자 그림)
     if (this.bridgeOn) { const a = c.bridge[0]; if (vis(a.x, a.y)) list.push({ y: a.y + 0.2, f: () => draw(IMG.bridge, a.x - 0.1, a.y - 0.15, c.bridge.length + 0.2, 1.3) }); }
     // 공사 표지판(아직 안 끝난 공사, 숲섬 안 것은 다리 뒤에만)

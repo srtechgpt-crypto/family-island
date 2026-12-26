@@ -1,4 +1,5 @@
 // 버전 7 목장 그림(코드로 그림): 닭장·닭·둥지·모이통·씨앗 상자·동물 친구 집·텃밭 작물·애완동물
+import { winterOn } from "./winter.js";
 // 좌표는 화면 픽셀, s = 한 칸 크기(TS)
 
 const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
@@ -176,7 +177,7 @@ export function drawHearts(g, cx, cy, s, p) {
 // 양 우리: 낮은 나무 울타리(사각형 둘레) + 바닥 풀빛
 export function drawPen(g, x, y, w, h, TS) {
   g.save();
-  g.fillStyle = "rgba(170,210,120,.35)"; rr(g, x + TS * 0.15, y + TS * 0.15, w - TS * 0.3, h - TS * 0.3, TS * 0.3); g.fill();
+  g.fillStyle = winterOn() ? "rgba(222,200,150,.45)" : "rgba(170,210,120,.35)"; rr(g, x + TS * 0.15, y + TS * 0.15, w - TS * 0.3, h - TS * 0.3, TS * 0.3); g.fill();
   g.strokeStyle = "#a77b4f"; g.lineWidth = Math.max(2, TS * 0.08);
   for (const off of [0.22, 0.42]) { rr(g, x + TS * 0.2, y + TS * off, w - TS * 0.4, h - TS * 0.62, TS * 0.12); g.stroke(); }
   g.fillStyle = "#8a5f3a";

@@ -14,6 +14,7 @@ export function unlock() {
   } catch { /* 소리 없는 기기 */ }
 }
 export function audioReady() { return !!ac && ac.state === "running"; }
+export const audio = () => ac && master ? { ac, master } : null;   // v13 배경음악·효과음이 같은 소리 길을 씀
 export function isMuted() { return muted; }
 export function setMuted(m) {
   muted = !!m;

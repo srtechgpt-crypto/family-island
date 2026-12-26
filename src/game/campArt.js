@@ -13,6 +13,12 @@ export class CampFx {
   }
 
   // 장작+불. lit=false면 꺼진 장작만
+  // v13: 작은 칸에 그려 도트로 키움(배경·캐릭터와 같은 그림체)
+  drawPixelFire(g, cx, cy, s, lit, scale, t, dt) {
+    if (!this.lo) { this.lo = document.createElement("canvas"); this.lo.width = 84; this.lo.height = 96; }
+    const l = this.lo.getContext("2d"), k = s / 24; l.clearRect(0, 0, 84, 96); this.drawFire(l, 42, 80, 24, lit, scale, Math.floor(t * 12) / 12, dt);
+    g.imageSmoothingEnabled = false; g.drawImage(this.lo, Math.round(cx - 42 * k), Math.round(cy - 80 * k), Math.round(84 * k), Math.round(96 * k));
+  }
   drawFire(g, cx, cy, s, lit, scale, t, dt) {
     const u = s / 28;   // 캐릭터 옆에서도 잘 보이게 조금 크게
     g.fillStyle = "rgba(40,25,10,.25)"; g.beginPath(); g.ellipse(cx, cy + 6 * u, 36 * u, 11 * u, 0, 0, 7); g.fill();

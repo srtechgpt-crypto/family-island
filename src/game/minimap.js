@@ -1,5 +1,6 @@
 // 미니맵: 섬 바탕은 한 번만 그려 두고(1칸=1px), 점·집만 매번 그린다
 import { T } from "./world.js";
+import { winterOn } from "./winter.js";
 
 const COL = { [T.SEA]: "#4aa9c9", [T.SAND]: "#f0dca4", [T.GRASS]: "#86c463", [T.RIVER]: "#58bcd6", [T.PATH]: "#d8bf8a", [T.POND]: "#5dc0cc", [T.BRIDGE]: "#a77b4f", [T.ROCK]: "#8d8f94" };
 
@@ -9,7 +10,7 @@ export function renderMapBase(world) {
   const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const cache = {};
   for (let i = 0; i < world.w * world.h; i++) {
-    const t = world.tiles[i], [r, gg, b] = cache[t] || (cache[t] = rgb(COL[t] || COL[T.SEA]));
+    const t = world.tiles[i], [r, gg, b] = cache[t] || (cache[t] = rgb(t === T.GRASS && winterOn() ? "#eaf2fb" : COL[t] || COL[T.SEA]));
     img.data[i * 4] = r; img.data[i * 4 + 1] = gg; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255;
   }
   g.putImageData(img, 0, 0);

@@ -2,7 +2,9 @@
 import { T, WATER } from "./world.js";
 import { SPR, DROP_SPR, FORAGE_SPR, TWIG_SPR, OBJ_ART, renderGround } from "./sprites.js";
 import { furnArt } from "./furnArt.js";
-import { drawCharacter } from "./character.js";
+import { drawPixelPerson } from "./pixelPerson.js";
+import { WinterLayer, winterOn, drawWinterTree, ART as WART } from "./winter.js";
+import { sfx } from "../audio/bgm.js";
 import { renderMapBase, drawMap } from "./minimap.js";
 import * as EM from "../services/emoteStore.js";
 import { appearanceOf } from "../domain/appearance.js";
@@ -77,9 +79,11 @@ export class Game {
     this.events = new EventLayer(this);   // v10: 캠프 보물찾기·생일 잔치
     this.isle = new IsleLayer(this);      // v11: 섬 발전(숲섬·다리·놀이터·전망대)
     this.d12 = new DecoLayer(this);       // v12: 벽지·바닥·러그·벽걸이·소품·조명·마당·꽃
-    this.sneak = false;
+    this.winter = new WinterLayer(this);  // v13: 겨울 광장·오늘의 손님
+    this.sneak = false; this.rushOn = false;
     const h = world.houseOf(state.mid) || world.houses[0];
     this.me = { x: h.door.x + 0.5, y: h.door.y + 1.5, dir: 0, walk: 0 };
+    if (this.winter.arrive) Object.assign(this.me, this.winter.arrive);
     this.mode = "island"; this.houseMid = null; this.room = "living"; this.housePlayer = null; this.houseUnsub = null;
     this.keys = {}; this.joy = null; this.fishing = null; this.busy = false; this.deco = null;
     this.lastZone = null;
@@ -102,7 +106,7 @@ export class Game {
     this.W = innerWidth; this.H = innerHeight;
     this.cv.width = this.W * dpr; this.cv.height = this.H * dpr;
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.islandTS = Math.max(28, Math.round(Math.min(this.H / 12, this.W / 14)));
+    this.islandTS = Math.max(36, Math.round(Math.min(this.H / 12, this.W / 14) * 1.35));
     this.fitTS();
   }
   // 섬은 약 24×12칸이 보이게, 집 안은 방이 화면에 꽉 차게
@@ -205,6 +209,7 @@ export class Game {
     }
     for (const h of this.world.houses) if (Math.abs(m.x - (h.door.x + 0.5)) < 0.9 && Math.abs(m.y - (h.door.y + 1)) < 1.1)
       return { k: "door", h, label: h.mid === state.mid ? "우리 집" : nameOf(h.mid) + "네" };
+    const wt = this.winter.target(); if (wt) return wt;   // v13 손님·눈더미·낚시 대회 가게
     if (this.camp.near(m.x, m.y, 1.8)) return { k: "camp", label: "캠프파이어" };
     const bt = this.board.target(); if (bt) return bt;
     const it = this.isle.target(); if (it) return it;   // v11 발전 게시판·공사 안내·타기·전망대
@@ -253,7 +258,7 @@ export class Game {
 
   // ---------- 행동 ----------
   async act() {
-    if (state.kicked) return;
+    if (state.kicked || this.rushOn) return;
     if (this.fishing) return this.fishPress();
     if (this.busy) return;
     const t = this.target(); if (!t) return;
@@ -262,6 +267,7 @@ export class Game {
     if (t.k === "boatOn") return this.lakeL.board(t.dock);
     if (t.k === "boatOff") return this.lakeL.leave(t.dock);
     if (t.k.startsWith("r_")) return this.ranch.act(t);
+    if (["guest", "snowroll", "rush"].includes(t.k)) return this.winter.act(t);
     if (t.k === "board") return this.ui.openBoard();
     if (t.k === "rideBusy") return;
     if (["isle", "isleSign", "ride", "tower"].includes(t.k)) return this.isle.act(t);
@@ -295,7 +301,7 @@ export class Game {
     const g = await P.giveClaim(r.claim).catch(() => ({ ok: false }));
     this.ui.busy(false);
     if (!g.ok) { this.ui.toast("저장이 잠시 안 됐어요. 다시 들어오면 받아요"); return false; }
-    if (qty > 0) { const it = this.data.items[item]; this.ui.toast(`${it.icon} ${it.name}${qty > 1 ? " ×" + qty : ""} 가방에 넣었어요`); }
+    if (qty > 0) { sfx("pick"); const it = this.data.items[item]; this.ui.toast(`${it.icon} ${it.name}${qty > 1 ? " ×" + qty : ""} 가방에 넣었어요`); }
     return true;
   }
   // v4 30분 채집: 고른 순간의 회차 키 그대로(경계를 넘었으면 "새로 났어요" 안내만, 자동 재시도 없음)
@@ -308,11 +314,11 @@ export class Game {
     this.ui.busy(false);
     if (!g.ok) { this.ui.toast("저장이 잠시 안 됐어요. 다시 들어오면 받아요"); return false; }
     W.dropMine(r.claim.id);
-    if (qty > 0) { const it = this.data.items[item]; this.ui.toast(`${it.icon} ${it.name} 가방에 넣었어요`); }
+    if (qty > 0) { sfx("pick"); const it = this.data.items[item]; this.ui.toast(`${it.icon} ${it.name} 가방에 넣었어요`); }
     return true;
   }
   async shakeTree(o) {
-    o.shake = 14;
+    o.shake = 14; sfx("shake");
     // 나뭇가지: 사람마다 나무마다 하루 1번
     const gotBranch = await this.gain(o.zone, `${o.id}_b_${state.mid}`, "branch", 1, "");
     // 과일(v4): 30분마다 열매가 열린 나무 3그루, 흔들면 바닥에 1개 → 가족 누구나 줍기
@@ -352,7 +358,7 @@ export class Game {
     P.addFish(fish, Date.now()).then(r => {
       this.ui.busy(false);
       if (!r.ok) { this.ui.toast("저장이 안 됐어요. 연결을 확인해 주세요"); return; }
-      this.ui.fishCaught(fish, r.first);
+      sfx("bank"); this.ui.fishCaught(fish, r.first);
     }).catch(() => { this.ui.busy(false); this.ui.toast("저장이 안 됐어요"); });
   }
 
@@ -446,7 +452,7 @@ export class Game {
     let mx = 0, my = 0;
     if (this.joy) { const d = Math.hypot(this.joy.dx, this.joy.dy); if (d > 8) { const s = Math.max(d, 45); mx = this.joy.dx / s; my = this.joy.dy / s; } }
     if (this.keys.ArrowLeft) mx = -1; if (this.keys.ArrowRight) mx = 1; if (this.keys.ArrowUp) my = -1; if (this.keys.ArrowDown) my = 1;
-    if (this.fishing || this.deco || state.kicked || this.ui.modalOpen() || this.camp.roast || (this.isle && this.isle.busy())) mx = my = 0;
+    if (this.fishing || this.rushOn || this.deco || state.kicked || this.ui.modalOpen() || this.camp.roast || (this.isle && this.isle.busy())) mx = my = 0;
     if (this.fishing) {
       if (this.fishing.st === "wait" && now > this.fishing.until) { this.fishing.st = "bite"; this.fishing.biteAt = now; this.ui.bite(); }
       else if (this.fishing.st === "bite" && now - this.fishing.biteAt > (FISH_WINDOW[state.mid] || FISH_WINDOW.default) + 150) { this.fishing = null; this.ui.toast("앗, 놓쳤어요. 쏙! 할 때 눌러요"); }
@@ -459,7 +465,7 @@ export class Game {
     }
     // 연결이 끊겼다 다시 붙으면 배에서 내려 나루터에서 다시 시작(물 위 좌표가 남지 않게)
     const conn = isConnected(); if (conn && this.wasConn === false) { this.lakeL.reset(); this.sendPosNow().catch(() => {}); } this.wasConn = conn;
-    this.isle.tick();
+    this.isle.tick(); this.winter.tick(dt);
     W.sendPos(this.me.x, this.me.y, this.me.dir, false, this.camp.heartbeatMs(), this.posMode())?.catch(() => {});
     this.houseL.update(); this.camp.tick(); this.events.tick(); this.bugs.tick(dt);
     this.ranch.tick(dt, [{ mid: state.mid, x: this.me.x, y: this.me.y, dir: this.me.dir, boat: this.lakeL.boating },
@@ -474,6 +480,7 @@ export class Game {
       o.moving = d > 0.03;
       if (d > 6) { o.x = o.tx; o.y = o.ty; } else if (d > 0.01) { const k = Math.min(1, dt * 8); o.x += dx * k; o.y += dy * k; o.walk += dt / 1.2; }
     }
+    if (this.rushOn) { requestAnimationFrame(t2 => this.loop(t2)); return; }   // v13 낚시 대회 화면이 덮고 있음(위치 보내기는 위에서 계속)
     if (this.mode === "island") { this.drawIsland(now, dt); this.drawMini(); } else this.drawHouse();
     this.camp.drawOverlay(this.g, dt);
     this.events.drawOverlay(this.g);
@@ -505,15 +512,18 @@ export class Game {
     const a = emoteActive(e, serverNow(), { movedSince: !!(st && st.done), boat: !!(w && w.boat) });
     return a ? { kind: a.kind, p: a.p, t: a.t / 1000 } : null;
   }
+  scarfOf(mid) { return winterOn() && this.mode === "island" ? (familyOf(mid) || FAMILY[0]).color : null; }
+  drawRushMe(g, x, y, s, bite, t) { drawPixelPerson(g, appearanceOf(state.members[state.mid] && state.members[state.mid].appearance, state.mid), this.data.appearance, x, y, s, 2, 0, false, { kind: "fishing", p: 0, t, dir: 2, bite }, winterOn() ? familyOf(state.mid).color : null); }
   drawPerson(mid, x, y, dir, walk, moving, w) {
     const g = this.g, TS = this.TS, f = familyOf(mid) || FAMILY[0], name = nameOf(mid);
     const look = appearanceOf(state.members[mid] && state.members[mid].appearance, mid);
     const s = TS * 1.6;
     const sway = this.mode === "island" ? this.camp.swayOf(mid, (x + this.camX) / TS, (y + this.camY) / TS) : 0;
     if (sway) { g.save(); g.translate(x, y + TS * 0.25); g.rotate(sway); g.translate(-x, -(y + TS * 0.25)); }
-    const { headTop } = drawCharacter(g, look, this.data.appearance, x, y + TS * 0.25, s, dir, walk, moving, this.emoteOf(mid, w));
+    const { headTop } = drawPixelPerson(g, look, this.data.appearance, x, y + TS * 0.25, s, dir, walk, moving, this.emoteOf(mid, w), this.scarfOf(mid));
     if (sway) g.restore();
     const hat = this.events && this.events.hatOn(mid) ? this.events.drawHat(g, x, headTop, TS, mid) : 0;   // v10 생일 고깔모자
+    if (mid === state.mid && this.mode === "island" && this.winter.byGuest()) return;   // v13 손님 얼굴을 내 이름표가 가리지 않게
     g.font = `${Math.round(TS * 0.36)}px Jua, sans-serif`; g.textAlign = "center";
     const tw = g.measureText(name).width + 10, ty = headTop - TS * 0.12 - hat * 0.8;
     g.fillStyle = "rgba(255,253,246,.92)"; g.beginPath(); g.roundRect(x - tw / 2, ty - TS * 0.42, tw, TS * 0.42, 8); g.fill();
@@ -567,16 +577,18 @@ export class Game {
     this.isle.addToList(list, g, TS, camX, camY, x0, y0, x1, y1);
     this.events.addToList(list, g, TS, camX, camY, x0, y0, x1, y1, now / 1000);
     this.d12.addToList(list, g, TS, camX, camY, x0, y0, x1, y1, now / 1000);
-    for (let y = Math.max(0, y0); y < y1; y++) for (let x = Math.max(0, x0); x < x1; x++) {
+    this.winter.addToList(list, g, TS, camX, camY, now / 1000);
+    const snow = winterOn();
+    for (let y = Math.max(0, y0); y < y1 + 1; y++) for (let x = Math.max(0, x0); x < x1; x++) {
       const o = this.world.objAt.get(x + "," + y); if (!o) continue;
       const px = x * TS - camX, py = y * TS - camY;
       if (o.k === "tree") list.push({ y: y + 0.95, f: () => {
         const s = o.shake ? Math.sin(o.shake-- * 1.4) * TS * 0.06 : 0;
-        g.drawImage(SPR.tree, px + s, py - TS * 0.5, TS, TS * 1.5);
+        if (snow) drawWinterTree(g, o, px, py, TS, s); else g.drawImage(SPR.tree, px + s, py - TS * 0.5, TS, TS * 1.5);
         if (!W.isTaken(o.zone, `${o.id}_b_${state.mid}`)) g.drawImage(TWIG_SPR, px + TS * 0.45, py + TS * 0.35, TS * 0.8, TS * 0.8);   // 오늘 받을 나뭇가지
-        if (this.fruitSet.has(o.id) && !W.isGTaken(o.zone, o.id)) g.drawImage((parseInt(o.id.slice(1), 10) || 0) % 3 === 0 ? SPR.fruitOrange : SPR.fruitApple, px + s, py - TS * 0.5, TS, TS * 1.5);
+        if (this.fruitSet.has(o.id) && !W.isGTaken(o.zone, o.id)) g.drawImage((parseInt(o.id.slice(1), 10) || 0) % 3 === 0 ? SPR.fruitOrange : SPR.fruitApple, px + s - (snow ? TS * 0.3 : 0), py - TS * (snow ? 1 : 0.5), TS * (snow ? 1.6 : 1), TS * (snow ? 2 : 1.5));
       } });
-      else if (o.k === "rock" || o.k === "stone") list.push({ y: y + 0.5, f: () => g.drawImage(SPR.rock, px, py, TS, TS) });
+      else if (o.k === "rock" || o.k === "stone") list.push({ y: y + 0.5, f: () => g.drawImage(snow ? WART.rock : SPR.rock, px, py, TS, TS) });
       else if (o.k === "shell" && !W.isTaken(o.zone, o.id)) list.push({ y: y + 0.3, f: () => g.drawImage(SPR.shell, px, py, TS, TS) });
     }
     for (const o of this.supply()) if (o.x >= x0 && o.x <= x1 && o.y >= y0 && o.y <= y1 && !W.isGTaken(o.zone, o.id) && !this.world.inHouse(o.x, o.y)) {
@@ -613,8 +625,10 @@ export class Game {
     const dark = hr < 5 || hr >= 20 ? 0.25 : hr < 6.5 || hr >= 18.5 ? 0.12 : 0;
     if (dark) { g.fillStyle = `rgba(20,30,70,${dark})`; g.fillRect(0, 0, this.W, this.H); }
     // v4: 캠프에 가족 2명 이상 + 나도 그 안이면 시간과 상관없이 저녁 하늘
+    this.winter.drawGlow(g, TS, camX, camY, dark, now / 1000);
     this.d12.drawIslandLights(g, TS, camX, camY);
     this.lakeL.drawEvening(g, this.W, this.H, this.camp.eveningOn(), dt, now / 1000);
+    if (!this.deco) this.winter.drawSky(g, this.W, this.H, camX, camY, dt);
   }
 
   drawHouse() {

@@ -13,6 +13,7 @@ import { loadWorld } from "./game/world.js";
 import { loadArt } from "./game/sprites.js";
 import { loadAnimalArt } from "./game/ranchArt.js";
 import { loadFurnArt } from "./game/furnArt.js";
+import { loadWinter } from "./game/winter.js";
 import { Game } from "./game/game.js";
 import { UI, bindAdminExtras } from "./ui/ui.js";
 import { state } from "./state.js";
@@ -31,13 +32,14 @@ let data, world, ui, entered = false;
 async function boot() {
   try {
     [data, world] = await Promise.all([
-      Promise.all(["items", "fish", "furniture", "recipes", "rooms", "appearance", "forage", "houseAppearance", "cooking", "insects", "campfire", "songs", "help", "lake", "gathering", "gathering.fields", "farm", "board", "events", "isle", "decor", "sets", "bloom", "contest"].map(n => loadJSON(`data/${n}.json`)))
-        .then(([items, fish, furniture, recipes, rooms, appearance, forage, houseAppearance, cooking, insects, campfire, songs, help, lake, gathering, gatheringFields, farm, board, events, isle, decor, sets, bloom, contest]) => ({ items, fish, furniture, recipes, rooms, appearance, forage, houseAppearance, cooking, insects, campfire, songs, help, lake, gathering, gatheringFields: { ...gatheringFields, fields: [...gatheringFields.fields, forestField(isle)] }, farm, board, events, isle, decor, sets, bloom, contest })),   // v12 꾸미기, v11: 숲섬 채집 칸은 처음부터 고정 등록
+      Promise.all(["items", "fish", "furniture", "recipes", "rooms", "appearance", "forage", "houseAppearance", "cooking", "insects", "campfire", "songs", "help", "lake", "gathering", "gathering.fields", "farm", "board", "events", "isle", "decor", "sets", "bloom", "contest", "winter"].map(n => loadJSON(`data/${n}.json`)))
+        .then(([items, fish, furniture, recipes, rooms, appearance, forage, houseAppearance, cooking, insects, campfire, songs, help, lake, gathering, gatheringFields, farm, board, events, isle, decor, sets, bloom, contest, winter]) => ({ items, fish, furniture, recipes, rooms, appearance, forage, houseAppearance, cooking, insects, campfire, songs, help, lake, gathering, gatheringFields: { ...gatheringFields, fields: [...gatheringFields.fields, forestField(isle)] }, farm, board, events, isle, decor, sets, bloom, contest, winter })),   // v12 꾸미기, v11: 숲섬 채집 칸은 처음부터 고정 등록
       loadWorld(),
       loadArt(),
       loadAnimalArt(),
       loadFurnArt(),
     ]);
+    await loadWinter(data.winter);   // v13 겨울 그림(계절이 아니거나 못 불러오면 예전 화면)
   } catch (e) { $("loadMsg").textContent = "게임 파일을 못 불러왔어요. 인터넷 연결을 확인하고 다시 열어 주세요."; return; }
   ui = new UI(data); bindAdminExtras(ui);
   getRedirectResult(auth).catch(() => {});
@@ -114,7 +116,7 @@ async function enter(mid) {
   if (EMU) window.__dbg = { game, state, world, data };   // 개발 시험용
   const hasLook = state.members[mid] && state.members[mid].appearance;
   if (!hasLook) ui.openCloset(true);    // 버전 2에서 처음: 내 모습 고르기
-  else setTimeout(() => ui.toast("왼쪽을 누르고 밀면 걸어요\n오른쪽 큰 버튼으로 줍기·낚시·문 열기", 4000), 800);
+  else if (!(game.winter.on && !game.winter.done())) setTimeout(() => ui.toast("왼쪽을 누르고 밀면 걸어요\n오른쪽 큰 버튼으로 줍기·낚시·문 열기", 4000), 800);
   if (state.isAdmin) {
     let last = 0; try { last = +localStorage.getItem("familyIsland.lastBackup") || 0; } catch { /* 무시 */ }
     if (Date.now() - last > 7 * 24 * 3600 * 1000) setTimeout(() => ui.toast("일주일이 지났어요. 가족 관리에서 백업을 받아 주세요", 3500), 2500);

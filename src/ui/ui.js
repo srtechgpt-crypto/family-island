@@ -11,7 +11,7 @@ import { EMOTE_GROUPS, FACE_KINDS } from "../domain/emotes.js";
 const EMO_LABEL = { heart: ["💗", "하트"], laugh: ["😆", "웃음"], surprise: ["😲", "깜짝"], sad: ["😢", "슬픔"], angry: ["😠", "뿔남"], sleepy: ["💤", "졸려"], curious: ["❓", "궁금"], idea: ["💡", "생각났다"], thanks: ["🙏", "고마워"],
   wave: ["👋", "손 흔들기"], clap: ["👏", "박수"], bow: ["🙇", "꾸벅 인사"], jump: ["🦘", "점프"], spin: ["🌀", "빙글 돌기"], sit: ["🪑", "앉기"], thumbs_up: ["👍", "엄지척"], peace: ["✌️", "브이"],
   dance: ["💃", "신나는 춤"], robot: ["🤖", "로봇 춤"], ballet: ["🩰", "발레"], bunny: ["🐰", "토끼 깡충"], freestyle: ["🕺", "막춤"] };
-import { drawCharacter } from "../game/character.js";
+import { drawPixelPerson as drawCharacter } from "../game/pixelPerson.js";   // v13 게임 속 모습과 같은 도트 그림
 import { appearanceOf, validateAppearance } from "../domain/appearance.js";
 import { installV3 } from "./ui3.js";
 import { installV5 } from "./ui5.js";
@@ -19,6 +19,7 @@ import { installV8 } from "./ui8.js";
 import { installV10 } from "./ui10.js";
 import { installV11 } from "./ui11.js";
 import { installV12 } from "./ui12.js";
+import { installV13 } from "./ui13.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -42,7 +43,7 @@ export class UI {
     $("emoClose").onclick = () => { $("pEmo").hidden = true; };
     $("emoTabs").querySelectorAll("button").forEach(b => b.onclick = () => this.emoTab(b.dataset.g));
     $("emoGrid").addEventListener("click", e => { const b = e.target.closest("button[data-e]"); if (!b) return; $("pEmo").hidden = true; this.emote(b.dataset.e); });
-    this.bindV3(); this.bindV5(); this.bindV8(); this.bindV10(); this.bindV11(); this.bindV12();
+    this.bindV3(); this.bindV5(); this.bindV8(); this.bindV10(); this.bindV11(); this.bindV12(); this.bindV13();
     setInterval(() => this.clock(), 10000); this.clock();
     onConnection(c => { $("net").hidden = c; });
     onState(w => {
@@ -251,7 +252,7 @@ installV5(UI);
 installV8(UI);
 installV10(UI);
 installV11(UI);
-installV12(UI);
+installV12(UI); installV13(UI);
 
 // 관리자 화면의 나머지 버튼(복사·초대 바꾸기·백업·복원)
 export function bindAdminExtras(ui) {

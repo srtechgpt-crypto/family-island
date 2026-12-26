@@ -183,13 +183,17 @@ function pose(ek, t, s, moving, walk, ex = {}) {
 
 // x,y = 발 위치(화면 좌표), s = 키(px), dir 0아래 1왼쪽 2오른쪽 3위, walk = 걸음 진행(초 단위 누적)
 // emote = {kind, p(0~1), t?(초)} | null — t가 없으면 p × 길이로 계산
-export function drawCharacter(g, look, pal, x, y, s, dir, walk, moving, emote) {
+// opts(v13 도트 사람용): plain = 그림자·머리 위 그림 없이 몸만 + 걸음 크게, scarf = 목도리 색
+export { overhead as drawOverhead };
+export function drawCharacter(g, look, pal, x, y, s, dir, walk, moving, emote, opts = {}) {
   const c = colors(look, pal), skirt = look.bottomType === "skirt", hs = look.hairStyle;
   const ek = emote && emote.kind, ep = emote ? emote.p : 0, et = emote ? (Number.isFinite(emote.t) ? emote.t : ep * (DUR[ek] || 3)) : 0;
   const P = pose(ek, et, s, moving, walk, emote || {});
   if (P.dir !== null) dir = P.dir;
+  let lx = 0;
+  if (opts.plain && moving && !ek) { const w = Math.sin(walk * 8); P.armR = .25 + w * .7; P.armL = -.25 - w * .7; P.bob *= 1.5; if (dir === 1 || dir === 2) { lx = w * s * .08; P.leg = 0; } else P.leg *= 1.4; }
   const faceMode = ek === "fishing" ? (emote.bite ? "surprise" : "normal") : ek ? FACE[ek] || "happy" : "normal";
-  E(g, x, y, s * .22 * (1 - Math.min(.4, P.lift / s)), s * .05, "rgba(0,0,0,.16)");   // 그림자(뛰면 작아짐)
+  if (!opts.plain) E(g, x, y, s * .22 * (1 - Math.min(.4, P.lift / s)), s * .05, "rgba(0,0,0,.16)");   // 그림자(뛰면 작아짐)
   g.save(); g.translate(P.jitter, -P.lift); g.translate(x, y); g.rotate(P.sway); g.translate(-x, -y);
   const sitDrop = P.sit ? s * .1 : 0;
   const by = y - s * .2 - P.bob + sitDrop, hr = s * .27, hx = x, hy = by - s * .3 + P.headDrop;
@@ -199,10 +203,10 @@ export function drawCharacter(g, look, pal, x, y, s, dir, walk, moving, emote) {
     R(g, x - s * .13, y - s * .07, s * .11, s * .08, s * .04, legC); R(g, x + s * .02, y - s * .07, s * .11, s * .08, s * .04, legC);
     E(g, x - s * .09, y - s * .005, s * .06, s * .035, SHOE); E(g, x + s * .09, y - s * .005, s * .06, s * .035, SHOE);
   } else {
-    R(g, x - s * .11, y - s * .14 + leg - P.bob * .5 - P.legUp, s * .09, s * .13, s * .04, legC);
-    R(g, x + s * .02, y - s * .14 - leg - P.bob * .5, s * .09, s * .13, s * .04, legC);
-    R(g, x - s * .12, y - s * .04 + leg - P.bob * .5 - P.legUp, s * .11, s * .05, s * .025, SHOE);
-    R(g, x + s * .01, y - s * .04 - leg - P.bob * .5, s * .11, s * .05, s * .025, SHOE);
+    R(g, x - s * .11 + lx, y - s * .14 + leg - P.bob * .5 - P.legUp, s * .09, s * .13, s * .04, legC);
+    R(g, x + s * .02 - lx, y - s * .14 - leg - P.bob * .5, s * .09, s * .13, s * .04, legC);
+    R(g, x - s * .12 + lx, y - s * .04 + leg - P.bob * .5 - P.legUp, s * .11, s * .05, s * .025, SHOE);
+    R(g, x + s * .01 - lx, y - s * .04 - leg - P.bob * .5, s * .11, s * .05, s * .025, SHOE);
   }
   if (dir !== 3) hairBack(g, hs, c.hair, hx, hy, hr, dir);
   // 몸
@@ -236,9 +240,10 @@ export function drawCharacter(g, look, pal, x, y, s, dir, walk, moving, emote) {
     g.save(); g.translate(hx + sx * hr * .45, hy - hr * .8); g.rotate(sx * (.2 + Math.sin(et * 10) * .1));
     E(g, 0, -hr * .45, hr * .2, hr * .55, "#fff"); E(g, 0, -hr * .45, hr * .1, hr * .38, "#ffb3c6"); g.restore();
   }
+  if (opts.scarf) { R(g, x - s * .17, by - s * .1, s * .34, s * .075, s * .035, opts.scarf); R(g, x + (dir === 1 ? -s * .12 : s * .05), by - s * .06, s * .08, s * .13, s * .02, opts.scarf); }   // v13 겨울 목도리(가족 색)
   for (const [sx, a] of arms) if (Math.abs(a) > 1.0) arm(sx, a);
   g.restore();
   const top = hy - hr - P.lift;
-  if (ek && ek !== "fishing") overhead(g, ek, x, top, s, ep, et);
+  if (ek && ek !== "fishing" && !opts.plain) overhead(g, ek, x, top, s, ep, et);
   return { headTop: top - (hs === "bun" ? hr * .4 : 0) };
 }

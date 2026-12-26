@@ -1,5 +1,6 @@
 // 1-A 임시 그림: 코드로 그린 16px 도트 그림 (1-B에서 무료 그림 자료로 바꿈)
 import { T } from "./world.js";
+import { winterOn, snowTile, paintSnow } from "./winter.js";
 
 const cv = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 const px = (g, c, x, y, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -66,6 +67,7 @@ function fitCorners(cs) {
 }
 function renderGroundArt(world) {
   const S = 16, c = cv(world.w * S, world.h * S), g = c.getContext("2d");
+  const snowy = new Map(), pic = set => { if (!winterOn()) return set.image; if (!snowy.has(set)) snowy.set(set, snowTile(set.image)); return snowy.get(set); };   // v13 겨울 땅
   const cls = (x, y) => GROUND_CLASS[world.tile(x, y)] || "sea";
   // 꼭짓점마다 타일 1장: 둘레 4칸의 지형이 타일 네 모서리(칸 경계가 타일 한가운데로 와서 칸 단위 지도가 그대로 맞음)
   for (let vy = 0; vy <= world.h; vy++) for (let vx = 0; vx <= world.w; vx++) {
@@ -82,8 +84,9 @@ function renderGroundArt(world) {
       key = cs.map(k => k === set.upper ? 1 : 0).join("");
     }
     const [tx, ty] = set.tiles[key];
-    g.drawImage(set.image, tx, ty, S, S, vx * S - S / 2, vy * S - S / 2, S, S);
+    g.drawImage(pic(set), tx, ty, S, S, vx * S - S / 2, vy * S - S / 2, S, S);
   }
+  if (winterOn()) paintSnow(g, world, S);
   // 다리·바위는 그 칸 위에 덧그림
   for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
     const t = world.tile(x, y);

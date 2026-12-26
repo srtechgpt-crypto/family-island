@@ -81,7 +81,7 @@ export class CampLayer {
     const scale = fireScale(Math.max(1, this.atFire().length));
     if (lit) this.fx.drawGlow(g, cx, cy, TS, scale, true);
     list.push({ y: y + 0.7, f: () => {
-      this.fx.drawFire(g, cx, cy, TS, lit, scale, t, dt);
+      this.fx.drawPixelFire(g, cx, cy, TS, lit, scale, t, dt);
       if (this.roast) this.fx.drawStick(g, cx, cy, TS, Math.min(1, (performance.now() - this.roast.t0) / ROAST_MS));
     } });
   }
