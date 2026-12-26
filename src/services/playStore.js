@@ -3,7 +3,7 @@ import { db, ref, get, onValue, runTransaction, fpath, serverNow, serverTimestam
 import { state } from "../state.js";
 import { kstWeek, weekKey } from "../domain/decor.js";
 import { bestNext, pendingMerge } from "../domain/fishrush.js";
-import { payGuest } from "../domain/guest.js";
+import { payGuest, payBook } from "../domain/guest.js";
 import { decorTx } from "./playerStore.js";
 
 let wkNow = null, un = null, rows = {}, st = "wait"; const subs = new Set();
@@ -44,4 +44,5 @@ async function send(k, at, mid, wk) {
   return { best: up, rows: (await get(ref(db, at))).val() || {} };
 }
 export const flushScore = () => Promise.all(PLAYS.map(n => readP(pKey(state.fid, state.mid, n)) && !busy.has(pKey(state.fid, state.mid, n)) ? submitScore(0, n).catch(() => null) : null));
+export const takeBook = (W, day, items) => decorTx(p => payBook(p, W, day, items));
 export const takeGift = (day, gift, items) => decorTx(p => payGuest(p, day, gift, items));

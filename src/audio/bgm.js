@@ -43,6 +43,8 @@ const FX = {
   roll: [[150, 0, .25, .12, "triangle", 260]], pop: [[520, 0, .08, .14, "sine", 780]], hook: [[700, 0, .07, .14, "square", 1050]], zap: [[320, 0, .3, .12, "sawtooth", 70]],
   bank: [[784, 0, .1, .12, "triangle"], [988, .08, .1, .12, "triangle"], [1319, .16, .2, .12, "triangle"]], splash: [[420, 0, .22, .09, "sine", 120]],
   fanfare: [[523, 0, .16, .13, "triangle"], [659, .13, .16, .13, "triangle"], [784, .26, .16, .13, "triangle"], [1047, .4, .5, .15, "triangle"]], tick: [[880, 0, .06, .1, "sine"]],
+  bell0: [[523, 0, .55, .2, "sine"], [1046, 0, .3, .06, "sine"]], bell1: [[659, 0, .55, .2, "sine"], [1318, 0, .3, .06, "sine"]], bell2: [[784, 0, .55, .2, "sine"], [1568, 0, .3, .06, "sine"]], bell3: [[1047, 0, .55, .18, "sine"], [2094, 0, .3, .05, "sine"]],
+  giggle: [[880, 0, .06, .07, "triangle", 1100], [880, .1, .06, .07, "triangle", 1100], [990, .2, .08, .07, "triangle", 1250]], found: [[660, 0, .1, .13, "triangle"], [880, .09, .1, .13, "triangle"], [1320, .18, .22, .13, "triangle"]],
 };
 export function sfx(name) {
   if (!SP.audioReady() || SP.isMuted()) return; const a = SP.audio(); if (!a) return;

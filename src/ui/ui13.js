@@ -7,7 +7,7 @@ import * as PS from "../services/playStore.js";
 import { earn } from "../services/starStore.js";
 import * as SP from "../audio/songPlayer.js";
 import { sfx, setBgm, startBgm } from "../audio/bgm.js";
-import { ART } from "../game/winter.js";
+import { ART, TASKS } from "../game/winter.js";
 import { GAMES, GART, loadGames } from "../game/v15games.js";
 import { RUSH, KIND, newRush, step, fy, ranking } from "../domain/fishrush.js";
 const $ = id => document.getElementById(id);
@@ -22,7 +22,7 @@ export function installV13(UI) {
     $("menuGrid").addEventListener("click", e => { if (e.target.closest("button") && e.target.closest("button").id !== "bMute") $("pMenu").hidden = true; }, true);
     $("bMute").onclick = () => { SP.unlock(); SP.setMuted(!SP.isMuted()); this.muteLabel(); };
     $("bRush").onclick = () => this.openGames(); $("rushOther").onclick = () => { this.rushClose(true); this.openGames(); };
-    $("today").onclick = () => { const w = this.game && this.game.winter; if (!w || !w.on) return; if (w.done()) return this.openGames(); this.toast(w.ready() ? `광장에 있는 ${josa(w.guest.name, "을", "를")} 찾아가요` : "주황 화살표를 따라가요", 1800); };
+    $("today").onclick = () => { const w = this.game && this.game.winter; if (!w || !w.on) return; if (w.done()) return this.openGames(); if (!w.guestAt) { w.meet(); return this.openGuest(); } if (w.met && !w.ready()) { const k = w.guest.task; if (TASKS[k].game) return this.openRush(TASKS[k].game); if (k === "bell") return this.openBell(); if (k === "hide") return this.toast("🦊 나무 뒤에서 살랑거리는 꼬리를 찾아요", 2400); if (k === "mail") return this.toast("✉️ 편지 표시가 있는 집 문 앞으로 가요", 2400); } this.toast(w.ready() ? `광장에 있는 ${josa(w.guest.name, "을", "를")} 찾아가요` : "주황 화살표를 따라가요", 1800); };
     $("guestGo").onclick = () => this.guestGo(); $("guestX").onclick = () => { $("pGuest").hidden = true; };
     $("rushGo").onclick = () => this.rushStart(); $("rushEnd").onclick = () => this.rushClose(); $("rushQuit").onclick = () => this.rushClose();
     // 처음 닿은 손가락 하나만 듣는다(두 번째 손가락을 떼도 멈추지 않게)
@@ -47,22 +47,24 @@ export function installV13(UI) {
   // ---- 손님 ----
   p.openGuest = function () {
     const w = this.game.winter, g = w.guest, done = w.done(), ready = w.ready();
-    this.closeAll(); $("guestImg").src = `art/v13/${g.img}.png`; $("guestName").textContent = g.name;
-    $("guestSay").textContent = done ? g.bye : ready ? g.thanks : w.told ? g.wait : g.hello; w.told = true;
-    $("guestGo").textContent = done ? "🎣 낚시 대회 하기" : ready ? "🎁 선물 받기" : g.task === "fish" ? "🎣 한 판 해 볼게!" : "⛄ 눈덩이 굴리러 가기";
+    this.closeAll(); $("guestImg").src = `art/${g.dir || "v13"}/${g.img}.png`; this.guestHelpers(); $("guestName").textContent = g.name;
+    $("guestSay").textContent = done ? g.bye : ready ? g.thanks : w.told || w.prog.got.length ? g.wait : this.isBest(g.id) ? g.best : g.hello; w.told = true;
+    $("guestGo").textContent = done ? "🎮 놀이 하러 가기" : ready ? "🎁 선물 받기" : TASKS[g.task].go;
     $("guestGo").disabled = false; $("pGuest").hidden = false; sfx("pop");
   };
   p.guestGo = async function () {
+    if (this.game.winter.newDay()) return;   // 폰이 잠든 사이 새벽 5시가 지났으면 새 손님부터
     const w = this.game.winter, g = w.guest;
-    if (w.done() || (!w.ready() && g.task === "fish")) { $("pGuest").hidden = true; return this.openRush(); }
-    if (!w.ready()) { $("pGuest").hidden = true; return; }
+    const T = TASKS[g.task];
+    if (w.done()) return this.openGames();
+    if (!w.ready()) { $("pGuest").hidden = true; return T.game ? this.openRush(T.game) : g.task === "bell" ? this.openBell() : undefined; }
     if (!isConnected()) return this.toast("인터넷 연결을 기다리는 중이에요");
     $("guestGo").disabled = true; const gift = w.gift(), it = this.data.items[gift.item];
     const r = await PS.takeGift(w.day, gift, this.data.items).catch(() => ({ ok: false }));
     $("guestGo").disabled = false;
     if (!r.ok) return this.toast("선물을 아직 못 받았어요. 한 번 더 눌러 주세요");
     earn("guest"); $("pGuest").hidden = true; if (r.changed === false) return this.toast("오늘 선물은 벌써 받았어요");
-    sfx("fanfare"); w.burst(this.game.me.x, this.game.me.y - 1); this.emote("jump"); this.toast(`🎁 ${it.icon} ${it.name} ×${gift.qty}\n가방에 넣었어요!`, 3000);
+    sfx("fanfare"); w.burst(this.game.me.x, this.game.me.y - 1); this.emote("jump"); this.toast(`🎁 ${it.icon} ${it.name} ×${gift.qty}\n가방에 넣었어요!`, 3000); this.afterGift(g);
   };
 
   // ---- 낚시 대회 ----
@@ -91,7 +93,7 @@ export function installV13(UI) {
     const w = this.game.winter; if (stay !== true && w && w.on && w.ready() && !w.done()) this.toast(`${w.guest.name}에게 선물을 받으러 가요 🎁`, 2600); };
   p.rushOver = async function () {
     const r = this.rush, s = r.s; r.mode = "end"; sfx("fanfare");
-    const w = this.game.winter; if (r.id === "fish" && w && w.on && w.guest.task === "fish") w.mark(0); earn("rush");
+    const w = this.game.winter; if (w && w.on && TASKS[w.guest.task].game === r.id) w.mark(0); earn("rush");
     const bestEver = s.score >= 150 ? "낚시왕이에요!" : s.score >= 80 ? "정말 잘했어요!" : s.score >= 30 ? "좋아요, 감이 왔어요!" : "잘했어요! 한 판 더 해 볼까요?";
     $("rushTitle").textContent = `${s.score}점!`; $("rushSay").innerHTML = r.def ? r.def.result(s) : `물고기 ${s.count}마리를 잡았어요. ${bestEver}`; $("rushRank").innerHTML = `<p class="note">기록을 적는 중…</p>`; $("rushGo").textContent = "한 판 더!"; $("rushCard").hidden = false; $("rushGo").disabled = true; setTimeout(() => { $("rushGo").disabled = false; }, 700);
     const mine = () => this.rush === r && r.s === s && r.mode === "end";   // 늦게 온 답이 다음 판 결과를 덮지 않게

@@ -17,6 +17,7 @@ function save(n) { memo = n; try { localStorage.setItem(nKey(), JSON.stringify(n
 export const seasonNow = () => season;
 export const total = () => totalStars(days, season);
 export const level = () => ready && cfg ? levelOf(total(), cfg.steps) : 0;
+export const helpers = () => Object.entries(days[dayKey(today())] || {}).filter(([, v]) => v && v.guest).map(([m]) => m);   // 오늘 손님을 도운 가족
 export const isReady = () => ready;
 // 오늘 할 일: { act: { done, n, need } }. 보내는 중인 별도 받은 것으로 보여 준다
 export function todayActs() {

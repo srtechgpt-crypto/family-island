@@ -227,6 +227,7 @@ export class Game {
       if (link) return { k: "link", to: link.to, label: link.label || this.data.rooms[link.to].name };
       return this.ranch.petTarget();
     }
+    const ml = this.winter.mailTarget(); if (ml) return ml;   // v16 편지 배달
     for (const h of this.world.houses) if (Math.abs(m.x - (h.door.x + 0.5)) < 0.9 && Math.abs(m.y - (h.door.y + 1)) < 1.1)
       return { k: "door", h, label: h.mid === state.mid ? "우리 집" : nameOf(h.mid) + "네" };
     const wt = this.winter.target(); if (wt) return wt;   // v13 손님·눈더미·낚시 대회 가게
@@ -287,7 +288,7 @@ export class Game {
     if (t.k === "boatOn") return this.lakeL.board(t.dock);
     if (t.k === "boatOff") return this.lakeL.leave(t.dock);
     if (t.k.startsWith("r_")) return this.ranch.act(t);
-    if (["guest", "snowroll", "rush"].includes(t.k)) return this.winter.act(t);
+    if (["guest", "snowroll", "rush", "mail", "seek"].includes(t.k)) return this.winter.act(t);
     if (t.k === "board") return this.ui.openBoard();
     if (t.k === "rideBusy") return;
     if (["isle", "isleSign", "ride", "tower"].includes(t.k)) return this.isle.act(t);
